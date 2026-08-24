@@ -26,11 +26,8 @@ const i18n = {
 /* ===== 语言状态 ===== */
 let currentLang = localStorage.getItem("lang") || "zh";
 
-/* ===== 切换语言 ===== */
-function setLang(lang) {
-  currentLang = lang;
-  localStorage.setItem("lang", lang);
-
+/* ===== 应用翻译(独立抽出:首帧前同步执行一次 + 切换时复用) ===== */
+function applyTranslations(lang) {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
     const entry = i18n[key];
@@ -42,6 +39,17 @@ function setLang(lang) {
       }
     }
   });
+}
+
+// script.js 阻塞加载在 body 末尾,执行时 DOM 已完整且早于首次绘制,
+// 这里同步应用一次已保存语言,避免刷新后先显示默认语言再切换的闪烁
+applyTranslations(currentLang);
+
+/* ===== 切换语言 ===== */
+function setLang(lang) {
+  currentLang = lang;
+  localStorage.setItem("lang", lang);
+  applyTranslations(lang);
 
   // 更新切换按钮文字
   const langBtn = document.getElementById("lang-toggle");
@@ -54,7 +62,7 @@ function setLang(lang) {
   document.documentElement.lang = lang;
 
   // 更新页面标题与描述
-  document.title = lang === "zh" ? "CodeSeed" : "CodeSeed";
+  document.title = "CodeSeed";
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) {
     metaDesc.content = lang === "zh"
@@ -65,16 +73,13 @@ function setLang(lang) {
   // 同步主题按钮文字
   const theme = document.documentElement.getAttribute("data-theme") || "light";
   const themeBtn = document.getElementById("theme-toggle");
-  if (themeBtn) {
-    const dark = theme === "dark";
-    themeBtn.textContent = dark ? (lang === "zh" ? "明" : "light") : (lang === "zh" ? "暗" : "dark");
-  }
+  if (themeBtn) themeBtn.textContent = themeBtnLabel(theme);
 
-  // 同步移动端导航链接文案（nav 不带 data-i18n，手动同步）
+  // 同步移动端导航链接文案（nav 不带 data-i18n,从词典取值,与页面文案同源）
   const navMap = {
-    "about": lang === "zh" ? "关于" : "About",
-    "projects": lang === "zh" ? "项目" : "Work",
-    "contact": lang === "zh" ? "联系" : "Contact",
+    "about": i18n["about.kicker"][lang],
+    "projects": i18n["projects.kicker"][lang],
+    "contact": i18n["contact.kicker"][lang],
   };
   document.querySelectorAll("[data-nav]").forEach((el) => {
     const key = navMap[el.getAttribute("data-nav")];
@@ -91,6 +96,12 @@ function getInitialTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/* 主题按钮文字(明/暗 × 中/英 四种取值集中一处,避免 setLang/setTheme 各写一遍) */
+function themeBtnLabel(theme) {
+  const dark = theme === "dark";
+  return dark ? (currentLang === "zh" ? "明" : "light") : (currentLang === "zh" ? "暗" : "dark");
+}
+
 function setTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   localStorage.setItem(THEME_KEY, theme);
@@ -98,8 +109,7 @@ function setTheme(theme) {
   const btn = document.getElementById("theme-toggle");
   if (btn) {
     const dark = theme === "dark";
-    const isZh = currentLang === "zh";
-    btn.textContent = dark ? (isZh ? "明" : "light") : (isZh ? "暗" : "dark");
+    btn.textContent = themeBtnLabel(theme);
     btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     btn.title = dark ? "Light" : "Dark";
   }
@@ -110,19 +120,27 @@ function setupCopyEmail() {
   document.querySelectorAll("[data-copy-email]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.preventDefault();
-      const email = el.getAttribute("data-copy-email") || el.getAttribute("href").replace("mailto:", "");
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(email).then(() => showToast(currentLang === "zh" ? "已复制" : "Copied"));
+      const email = el.getAttribute("data-copy-email");
+      if (email && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email).then(
+          () => showToast(currentLang === "zh" ? "已复制" : "Copied"),
+          () => selectEmail(el)
+        );
       } else {
-        // 降级：全选邮箱文本
-        const sel = window.getSelection();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        sel.removeAllRanges();
-        sel.addRange(range);
+        selectEmail(el);
       }
     });
   });
+}
+
+/* 降级:clipboard 不可用时全选文本,并提示用户手动复制 */
+function selectEmail(el) {
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  showToast(currentLang === "zh" ? "已选中，请手动复制" : "Selected — copy manually");
 }
 
 function showToast(text) {
@@ -136,18 +154,8 @@ function showToast(text) {
   setTimeout(() => tip.remove(), 1500);
 }
 
-/* ===== 关闭移动端菜单（独立函数，供多处调用） ===== */
-function closeMenu() {
-  const navLinks = document.getElementById("nav-links");
-  const hamburger = document.getElementById("hamburger");
-  if (navLinks && hamburger) {
-    navLinks.classList.remove("open");
-    hamburger.classList.remove("open");
-    hamburger.setAttribute("aria-expanded", "false");
-  }
-}
-
 /* ===== 平滑滚动 ===== */
+/* (closeMenu 仅供 setupNav 内部使用,其内部已有定义,此前的模块级副本是死代码,已删除) */
 function smoothScrollTo(target) {
   let targetY;
   if (typeof target === "number") {

@@ -44,12 +44,5 @@ git push -u origin main
 
 ---
 
-## 需要自行修改的内容
-
-| 位置 | 内容 |
-| --- | --- |
-| `index.html` | 把 `your-email@example.com` 换成真实邮箱 |
-| `index.html` Hero 区 | 头像换成你的照片（替换 `.avatar` 块） |
-| `index.html` 项目卡片 | 替换示例项目，链接指向真实仓库 |
-| `index.html` 联系区 | 加/hack 博客、掘金等社交链接 |
-| `index.html` 和页脚 | 如果展示名不是 CodeSeed，全局替换 |
+> 部署前，确保 `index.html` 中的 GitHub 链接（Hero 区、联系区、项目卡片）已替换为你的真实仓库地址。
+> 默认使用 `/CodeSeed/CodeSeed.github.io` 作为占位链接，部署后自动指向同仓库下的页面。
